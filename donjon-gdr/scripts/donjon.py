@@ -16,11 +16,16 @@ Esempi:
   python3 donjon.py shop 5e --town "Small Town" --type Alchemist
   python3 donjon.py five-room 5e --level 3 --motif Undead
   python3 donjon.py adventure
+  python3 donjon.py dungeon 5e --level 3 --motif Undead --size Small --out mappe
+  python3 donjon.py world --out mappe
+  python3 donjon.py fractal-world --projection Mercator --out mappe
   python3 donjon.py get /alien/npc/rpc.cgi gender=Female role=Corporate
   python3 donjon.py random fantasy Rumor --url-only     # stampa solo l'URL
 
 Opzioni globali: -n N (quanti risultati, max 20), --json (output grezzo),
 --url-only (non chiama nulla: stampa gli URL da aprire con un altro strumento).
+I comandi con mappa salvano l'immagine e stampano una riga "IMMAGINE: <percorso>":
+quel file va inviato all'utente.
 Riferimento completo di endpoint e parametri: references/api.md
 """
 import argparse
@@ -28,7 +33,9 @@ import html
 import json
 import os
 import re
+import random
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -212,6 +219,9 @@ def cmd_five_room(a):
         p = {"type": "5_room", "level": a.level, "motif": a.motif or ""}
     emit(a, [("Nome", build_url(RANDOM_ENDPOINTS["fantasy"], {"type": "Dungeon Name", "n": 1})),
              ("Stanze", build_url(FIVE_ROOM[s], p))])
+    if not a.url_only:
+        print("Mappa: esiste solo nella pagina (pulsante Download Map). Per inviarla usa il browser con "
+              "scripts/donjon_image.js sulla pagina /" + ("fantasy" if s == "fantasy" else s) + "/5_room/.")
 
 
 def cmd_adventure(a):
@@ -232,6 +242,190 @@ def cmd_adventure(a):
     for field, value, desc in rows:
         print(f"**{clean(field)}: {clean(value)}** — {' '.join(clean(desc).split())}")
     print(f"\nFonte: {url}")
+
+
+DUNGEON_SYSTEMS = {  # sistema -> (endpoint di generazione, valore di "infest")
+    "fantasy": ("/fantasy/dungeon/construct.cgi", ""),
+    "5e": ("/5e/dungeon/index.cgi", "dnd_5e"),
+    "5e5": ("/5e5/dungeon/index.cgi", "dnd_2024"),
+    "pathfinder": ("/pathfinder/dungeon/index.cgi", "pathfinder"),
+    "d20": ("/d20/dungeon/index.cgi", "dnd_3e"),
+    "adnd": ("/adnd/dungeon/index.cgi", "adnd"),
+    "4e": ("/4e/dungeon/index.cgi", "dnd_4e"),
+    "m20": ("/m20/dungeon/index.cgi", "microlite20"),
+}
+WORLDGEN = os.environ.get("DONJON_WORLDGEN", "https://worldgen.bin.sh/worldgen.cgi")
+
+
+def fetch_bytes(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.read(), r.headers.get("Content-Type", "")
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"Download non riuscito ({getattr(e, 'reason', e)}): {url}")
+
+
+def poll(status_url, what, timeout=180, every=2.5):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        st = fetch(status_url)
+        if isinstance(st, dict) and str(st.get("done")) == "1":
+            return st
+        time.sleep(every)
+    raise RuntimeError(f"{what}: il server non ha finito entro {timeout} s ({status_url})")
+
+
+def save(data, out_dir, name):
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, re.sub(r"[^\w.\- ]", "_", name))
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+def slug(text):
+    return re.sub(r"[^\w]+", "_", text, flags=re.U).strip("_")[:60] or "donjon"
+
+
+def die(msg):
+    print(f"ERRORE: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def dungeon_text(dj):
+    out = []
+    det = dj.get("details") or {}
+    for k in ("history", "size", "walls", "floor", "temperature", "illumination", "special"):
+        if det.get(k):
+            out.append(f"{k.capitalize()}: {clean(det[k])}")
+    wm = dj.get("wandering_monsters") or {}
+    if wm:
+        out.append("\nMostri erranti:")
+        out += [f"  {k}. {clean(v)}" for k, v in sorted(wm.items(), key=lambda x: int(x[0]) if str(x[0]).isdigit() else 0)]
+    rooms = [r for r in (dj.get("rooms") or []) if r]
+    if rooms:
+        out.append("\nStanze:")
+    for r in rooms:
+        c = r.get("contents") or {}
+        detail = c.get("detail") or {}
+        size = f"{r.get('width', '?')} x {r.get('height', '?')} ft" if r.get("width") else ""
+        out.append(f"  Stanza {r.get('id')} ({size}) — {clean(c.get('summary') or 'vuota')}")
+        for k, v in detail.items():
+            vals = v if isinstance(v, list) else [v]
+            vals = [clean(x) for x in vals if x and x != "--"]
+            if vals:
+                out.append(f"     {k.replace('_', ' ')}: " + "; ".join(vals))
+    cf = dj.get("corridor_features") or {}
+    if cf:
+        out.append("\nElementi nei corridoi:")
+        out += [f"  {k}: {clean(v.get('detail') if isinstance(v, dict) else v)}" for k, v in cf.items()]
+    return "\n".join(out)
+
+
+def cmd_dungeon(a):
+    s = system_key(a.system)
+    if s not in DUNGEON_SYSTEMS:
+        sys.exit(f"Random Dungeon esiste per: {', '.join(DUNGEON_SYSTEMS)}")
+    ep, infest = DUNGEON_SYSTEMS[s]
+    name = a.name
+    if not name and not a.url_only:
+        try:
+            name = fetch(build_url(RANDOM_ENDPOINTS["fantasy"], {"type": "Dungeon Name", "n": 1}))[0]
+        except Exception:
+            name = "Dungeon"
+    params = {"name": name or "Dungeon", "level": a.level, "infest": infest if s != "fantasy" else a.infest,
+              "n_pc": a.n_pc, "motif": a.motif, "seed": a.seed or random.randint(1, 2**31 - 1), "dungeon_size": a.size,
+              "map_cols": "", "map_rows": "", "dungeon_layout": a.layout, "peripheral_egress": "",
+              "room_layout": a.room_layout, "room_size": a.room_size, "room_polymorph": "Yes",
+              "door_set": a.doors, "corridor_layout": a.corridors, "remove_deadends": "Some",
+              "add_stairs": "Yes", "image_size": "", "map_style": a.style, "grid": a.grid}
+    url = build_url(ep, params)
+    if a.url_only:
+        print(url)
+        return
+    try:
+        job = fetch(url)
+        if not isinstance(job, dict) or "id" not in job:
+            die(f"risposta inattesa da {url}")
+        poll(build_url("/fantasy/dungeon/status.fcgi", {"auth": job.get("auth", ""), "id": job["id"]}), "Dungeon")
+        cache = f"{BASE}/fantasy/dungeon/cache/{job['id']}"
+        dj = fetch(f"{cache}/dungeon.json")
+        img_path = None
+        if not a.no_image:
+            png, _ = fetch_bytes(f"{cache}/map.png")
+            img_path = save(png, a.out, f"dungeon_{slug(name)}.png")
+    except RuntimeError as e:
+        die(e)
+    seed = (dj.get("settings") or {}).get("seed", a.seed)
+    print(f"# {name} (livello {a.level}, {s})\n")
+    print(dungeon_text(dj) if isinstance(dj, dict) else "")
+    print(f"\nSeed: {seed}")
+    print(f"Mappa online: {cache}/map.png")
+    if img_path:
+        print(f"IMMAGINE: {img_path}")
+
+
+def cmd_world(a):
+    params = {"name": a.name or "", "seed": a.seed or random.randint(1, 2**31 - 1), "rotate": 0, "map_style": a.style, "map_font": "",
+              "pct_water": a.water, "pct_ice": a.ice, "geography": 1, "rivers": 1, "cities": 1,
+              "hex_grid": 1, "label_map": 1}
+    url = build_url("/fantasy/world/request.cgi", params)
+    if a.url_only:
+        print(url)
+        return
+    try:
+        if not params["name"]:
+            params["name"] = fetch(build_url(RANDOM_ENDPOINTS["fantasy"], {"type": "Elvish Town Name", "n": 1}))[0]
+            url = build_url("/fantasy/world/request.cgi", params)
+        job = fetch(url)
+        st = poll(build_url("/fantasy/world/status.fcgi", {"id": job["id"], "auth": job.get("auth", "")}),
+                  "Mondo", timeout=300, every=4)
+        img_url = BASE + st["image"]
+        places = fetch(BASE + st["index"]) if st.get("index") else ""
+        img_path = None
+        if not a.no_image:
+            png, _ = fetch_bytes(img_url)
+            img_path = save(png, a.out, f"mondo_{slug(params['name'])}.png")
+    except (RuntimeError, KeyError, IndexError, TypeError) as e:
+        die(e)
+    print(f"# Mondo: {params['name']}\n")
+    if isinstance(places, str) and places:
+        print("Luoghi (colonna, riga sulla mappa):")
+        lines = []
+        for row in re.findall(r"(?is)<tr[^>]*>(.*?)</tr>", places):
+            cells = [clean(c) for c in re.findall(r"(?is)<t[dh][^>]*>(.*?)</t[dh]>", row)]
+            if not cells:
+                continue
+            if [c.lower() for c in cells[1:]] == ["col", "row"]:
+                lines.append(f"\n{cells[0]}:")
+            else:
+                lines.append(f"  {cells[0]} ({', '.join(cells[1:])})" if len(cells) > 1 else f"  {cells[0]}")
+        print("\n".join(lines)[:4000] if lines else clean(places)[:4000])
+    print(f"\nMappa online: {img_url}")
+    if st.get("atlas"):
+        print(f"Atlante: {BASE + st['atlas']}")
+    if img_path:
+        print(f"IMMAGINE: {img_path} (mappa a piena risoluzione, può pesare diversi MB)")
+
+
+def cmd_fractal_world(a):
+    seed = a.seed or str(random.randint(1, 2**31 - 1))
+    params = {"projection": a.projection, "height": a.height, "palette": a.palette, "seed": seed,
+              "iter": a.iter, "pct_water": a.water, "pct_ice": a.ice, "rotate": 0}
+    url = WORLDGEN + "?" + urllib.parse.urlencode(params)
+    if a.url_only:
+        print(url)
+        return
+    try:
+        data, ctype = fetch_bytes(url)
+    except RuntimeError as e:
+        die(e)
+    ext = ".jpg" if "jpeg" in ctype else ".gif" if "gif" in ctype else ".png"
+    path = save(data, a.out, f"pianeta_{seed}{ext}")
+    print(f"Mondo frattale (seed {seed}, proiezione {a.projection}, palette {a.palette})")
+    print(f"Mappa online: {url}")
+    print(f"IMMAGINE: {path}")
 
 
 def cmd_get(a):
@@ -284,6 +478,44 @@ def main():
 
     s = sub.add_parser("adventure", help="struttura di avventura (Dungeon Master's Design Kit)")
     s.set_defaults(fn=cmd_adventure)
+
+    s = sub.add_parser("dungeon", help="Random Dungeon: mappa PNG + descrizione delle stanze")
+    s.add_argument("system", help=", ".join(DUNGEON_SYSTEMS))
+    s.add_argument("--name", default="")
+    s.add_argument("--level", default="1")
+    s.add_argument("--n-pc", dest="n_pc", default="4")
+    s.add_argument("--motif", default="", help="Abandoned, Aberrant, Giant, Undead, Vermin, Aquatic, Desert, Underdark, Arcane, Fire, Cold, Abyssal, Infernal")
+    s.add_argument("--size", default="Medium", help="Fine, Diminutive, Tiny, Small, Medium, Large, Huge, Gargantuan, Colossal")
+    s.add_argument("--layout", default="Rectangle", help="Square, Rectangle, Box, Cross, Dagger, Saltire, Keep, Hexagon, Round, Cavernous")
+    s.add_argument("--room-layout", dest="room_layout", default="Scattered", help="Sparse, Scattered, Dense, Symmetric")
+    s.add_argument("--room-size", dest="room_size", default="Medium", help="Small, Medium, Large, Huge, Gargantuan, Colossal")
+    s.add_argument("--doors", default="Standard", help="None, Basic, Secure, Standard, Deathtrap")
+    s.add_argument("--corridors", default="Errant", help="Labyrinth, Errant, Straight")
+    s.add_argument("--style", default="Standard", help="Standard, Classic, Crosshatch, GraphPaper, Parchment, Marble, Sandstone, Slate, Aquatic, Infernal, Glacial, Wooden, Asylum, Steampunk, Gamma")
+    s.add_argument("--grid", default="Square", help="None, Square, Hex, VertHex")
+    s.add_argument("--infest", default="Basic", help="solo fantasy: Basic (con mostri) o vuoto")
+    s.add_argument("--seed", default="")
+    s.add_argument("--out", default=".", help="cartella in cui salvare la mappa")
+    s.add_argument("--no-image", dest="no_image", action="store_true")
+    s.set_defaults(fn=cmd_dungeon)
+
+    s = sub.add_parser("world", help="Fantasy World: mappa esagonale PNG + elenco dei luoghi (lento: 30-120 s)")
+    s.add_argument("--name", default="")
+    s.add_argument("--seed", default="")
+    s.add_argument("--style", default="Atlas", help="Atlas, Antique")
+    s.add_argument("--water", default="50"); s.add_argument("--ice", default="10")
+    s.add_argument("--out", default=".")
+    s.add_argument("--no-image", dest="no_image", action="store_true")
+    s.set_defaults(fn=cmd_world)
+
+    s = sub.add_parser("fractal-world", help="Fractal World: immagine di un pianeta")
+    s.add_argument("--projection", default="Mercator", help="Square, Mercator, Transverse Mercator, Icosahedral, Mollweide, Sinusoidal, Spherical, Polar Orthographic, Polar Stereographic, Polar Gnomonic")
+    s.add_argument("--palette", default="Atlas", help="Olsson, Mogensen, Atlas, Antique, Barren, Martian, Chthonian, Greyscale, Landmask")
+    s.add_argument("--height", default="600"); s.add_argument("--iter", default="25000")
+    s.add_argument("--water", default="50"); s.add_argument("--ice", default="10")
+    s.add_argument("--seed", default="")
+    s.add_argument("--out", default=".")
+    s.set_defaults(fn=cmd_fractal_world)
 
     s = sub.add_parser("get", help="qualsiasi endpoint: percorso + chiave=valore")
     s.add_argument("path"); s.add_argument("params", nargs="*")

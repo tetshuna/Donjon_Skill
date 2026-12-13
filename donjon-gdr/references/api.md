@@ -120,6 +120,22 @@ Endpoint e parametri verificati a dicembre 2026. Se uno smette di funzionare, ap
 
 **Random Adventure** — `GET /fantasy/adventure/`: la pagina arriva già generata. Nella tabella `#adventure` ogni campo è `<td class="section_title">Campo</td><td><b>Valore</b></td>` seguito dalla spiegazione. Ogni caricamento è una nuova avventura.
 
-## 6. Cosa richiede un browser
+## 6. Mappe (immagini)
 
-Non hanno un'API utile: dungeon con mappa (`/…/dungeon/`), mappa della città, mappe del mondo, mappa del tesoro come immagine, calendario, meteo, elenco degli incantesimi nello spellbook, i generatori di tesoro di PF/d20/4e/AD&D (pagine `/…/treasure/`), sistemi stellari (sci-fi, SWd6, Traveller), il generatore Markov e i calcolatori. Per questi usa un browser (vedi SKILL.md) oppure dai all'utente il link.
+**Random Dungeon** (generato sul server, in due passi):
+1. `GET /<sistema>/dungeon/index.cgi?<parametri>` (per il fantasy neutro: `/fantasy/dungeon/construct.cgi`) → `{"id": …, "auth": …}`.
+   Parametri: `name`, `level`, `infest` (5e `dnd_5e`, 2024 `dnd_2024`, PF `pathfinder`, d20 `dnd_3e`, AD&D `adnd`, 4e `dnd_4e`, M20 `microlite20`, fantasy `Basic` o vuoto), `n_pc`, `motif`, **`seed` (obbligatorio: con seed vuoto il server restituisce la pagina HTML)**, `dungeon_size`, `map_cols`, `map_rows` (vuoti), `dungeon_layout`, `peripheral_egress`, `room_layout`, `room_size`, `room_polymorph`, `door_set`, `corridor_layout`, `remove_deadends`, `add_stairs`, `image_size` (vuoto), `map_style`, `grid`. Valori in `controlli.md`.
+2. `GET /fantasy/dungeon/status.fcgi?auth=<auth>&id=<id>` finché `done` vale 1 (pochi secondi). Poi i file sono in `/fantasy/dungeon/cache/<id>/`: `map.png` (la mappa) e `dungeon.json` (`details`, `wandering_monsters`, `rooms[].contents`, `corridor_features`, `settings.seed`).
+L'`id` dipende dall'ora: non lanciare due dungeon nello stesso secondo.
+
+**Fantasy World** (lento, 30–120 s):
+1. `GET /fantasy/world/request.cgi?name=&seed=&rotate=0&map_style=Atlas&map_font=&pct_water=50&pct_ice=10&geography=1&rivers=1&cities=1&hex_grid=1&label_map=1` → `{"id", "auth"}`.
+2. `GET /fantasy/world/status.fcgi?id=<id>&auth=<auth>` finché `done` è `"1"` → `image` (PNG 4000×2000, circa 6 MB), `index` (`places.html`: castelli, città e rovine con colonna e riga), `atlas`.
+
+**Fractal World** — `GET https://worldgen.bin.sh/worldgen.cgi?projection=Mercator&height=600&palette=Atlas&seed=<n>&iter=25000&pct_water=50&pct_ice=10&rotate=0` restituisce direttamente l'immagine.
+
+**Città, mappa del tesoro, mappa del Five Room Dungeon** — disegnate nel browser (canvas o tessere): nessun URL per l'immagine. Si ottengono solo dalla pagina, con i pulsanti *Save as PNG* / *Download Map* o con `scripts/donjon_image.js`.
+
+## 7. Cosa richiede un browser
+
+Non hanno un'API utile: le mappe disegnate nella pagina (§6), calendario, meteo, elenco degli incantesimi nello spellbook, i generatori di tesoro di PF/d20/4e/AD&D (pagine `/…/treasure/`), sistemi stellari (sci-fi, SWd6, Traveller), il generatore Markov e i calcolatori. Per questi usa un browser (vedi SKILL.md) oppure dai all'utente il link.

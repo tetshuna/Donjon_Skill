@@ -7,12 +7,14 @@ Skill nel formato aperto [Agent Skills](https://agentskills.io) che permette all
 - **Non parte da sola.** Quando chiedi qualcosa che donjon sa generare, l'assistente propone: *"Se vuoi posso farlo usando questa skill: donjon-gdr → [generatore]. Procedo?"* e aspetta la tua risposta.
 - **Parte subito** se la chiedi esplicitamente ("usa donjon", `$donjon-gdr` in Codex, `@donjon-gdr` in ChatGPT).
 - Sceglie generatore e opzioni adatti al tuo sistema, chiama il sito e ti riporta il risultato fedelmente (traduce le descrizioni, non i nomi).
+- Quando il risultato è una mappa (dungeon, mondo, città, mappa del tesoro) ti **invia direttamente l'immagine**, insieme alla descrizione e al seed per rigenerarla.
 
 ## Come raggiunge il sito
 
 1. **API JSON diretta** (metodo principale): quasi tutti i generatori rispondono a un semplice URL, per esempio `https://donjon.bin.sh/name/rpc-name.fcgi?type=Elvish+Female&n=10&as_json=1`. Basta uno strumento che legga un URL (web fetch, browsing, `curl`) oppure lo script `scripts/donjon.py` (Python, solo libreria standard).
-2. **Browser**, solo per i generatori che esistono unicamente come pagina (dungeon con mappa, mappe di città e mondi, calendario, meteo): `scripts/donjon_run.js` imposta le opzioni e legge il risultato.
-3. **Senza accesso al sito**: l'assistente te lo dice, ti dà i link con le opzioni già impostate e, se vuoi, genera "nello stile di" quel generatore dichiarandolo.
+2. **Mappe**: dungeon e mondi sono generati sul server e `scripts/donjon.py` ne scarica il PNG; città, mappa del tesoro e dungeon a 5 stanze sono disegnate nella pagina e si recuperano dal browser con `scripts/donjon_image.js` (+ `scripts/save_image.py`).
+3. **Browser**, per gli altri generatori che esistono solo come pagina (calendario, meteo…): `scripts/donjon_run.js` imposta le opzioni e legge il risultato.
+4. **Senza accesso al sito**: l'assistente te lo dice, ti dà i link con le opzioni già impostate e, se vuoi, genera "nello stile di" quel generatore dichiarandolo.
 
 ## Installazione
 
@@ -44,6 +46,10 @@ network_access = true
 
 o per una sola sessione: `codex -c 'sandbox_workspace_write.network_access=true'`.
 
+### Nota per l'app Claude: le immagini
+
+Per scaricare le mappe direttamente nel suo ambiente di lavoro, Claude deve poter raggiungere `donjon.bin.sh` e `worldgen.bin.sh`: aggiungili ai domini consentiti nelle impostazioni delle funzionalità (dove l'organizzazione lo permette). Senza, Claude le recupera tramite il browser integrato dell'app desktop, oppure ti dà il link all'immagine.
+
 ## Struttura
 
 ```
@@ -56,8 +62,10 @@ donjon-gdr/                   # la skill vera e propria
 │   ├── api.md                # endpoint JSON, tipi e parametri di ogni generatore
 │   └── controlli.md          # id dei controlli e valori ammessi di ogni pagina
 └── scripts/
-    ├── donjon.py             # CLI per l'API (Python 3.8+, nessuna dipendenza)
-    └── donjon_run.js         # snippet da eseguire nella pagina, per i browser controllati dall'agente
+    ├── donjon.py             # CLI per l'API e per scaricare le mappe (Python 3.8+, nessuna dipendenza)
+    ├── donjon_run.js         # snippet da eseguire nella pagina: imposta le opzioni e legge il risultato
+    ├── donjon_image.js       # snippet da eseguire nella pagina: estrae l'immagine della mappa
+    └── save_image.py         # ricrea il file immagine dall'output di donjon_image.js
 ```
 
 Esempi di `donjon.py` (da lanciare dentro la cartella `donjon-gdr`):
@@ -69,6 +77,8 @@ python3 scripts/donjon.py random 5e Encounter n_pc=4 level=5 difficulty=hard env
 python3 scripts/donjon.py inn good --patrons adventurers
 python3 scripts/donjon.py shop 5e --town "Small Town" --type Alchemist
 python3 scripts/donjon.py adventure
+python3 scripts/donjon.py dungeon 5e --level 3 --motif Undead --out mappe   # PNG + stanze
+python3 scripts/donjon.py world --out mappe                                  # mappa del mondo + luoghi
 python3 scripts/donjon.py random fantasy Quest --url-only   # solo l'URL, senza chiamarlo
 ```
 

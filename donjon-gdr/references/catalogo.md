@@ -79,7 +79,7 @@ Legenda sistemi: **Neutro** = fantasy generico, va bene per qualsiasi GdR fantas
 
 | Generatore | URL | Cosa produce | Note |
 |---|---|---|---|
-| Random Dungeon Generator | `/fantasy/dungeon/` (anche 5e, 5.5, PF, d20, AD&D, 4e, M20) | **mappa** + legenda delle stanze con mostri, trappole, tesori; download SVG/PDF/JSON | opzioni: livello, numero PG, motivo, dimensione, layout stanze/corridoi, porte, scale, stile mappa, griglia, **seed** (per riprodurlo) |
+| Random Dungeon Generator | `/fantasy/dungeon/` (anche 5e, 5.5, PF, d20, AD&D, 4e, M20) | **mappa (PNG, da inviare all'utente)** + legenda delle stanze con mostri, trappole, tesori; download SVG/PDF/JSON | opzioni: livello, numero PG, motivo, dimensione, layout stanze/corridoi, porte, scale, stile mappa, griglia, **seed** (per riprodurlo) |
 | Five Room Dungeon | vedi §3 | 5 stanze descritte + mappa | |
 | The Endless Oubliette | `https://oubliette.bin.sh/` | dungeon infinito esplorabile con le geomorfe di Dyson | da linkare, non da leggere |
 | Treasure Map Generator | `/fantasy/treasure_map/` | **mappa del tesoro** con marcatori, nomi e indizi | 4–6 marcatori, orientamento |
