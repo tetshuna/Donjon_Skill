@@ -17,6 +17,7 @@ Legenda sistemi: **Neutro** = fantasy generico, va bene per qualsiasi GdR fantas
 10. Fantascienza, horror e altri generi
 11. Strumenti e calcolatori (non generatori creativi)
 12. Indice per sistema
+13. Mappe di watabou
 
 ---
 
@@ -193,3 +194,19 @@ Non sono generatori creativi: proponili solo se l'utente chiede esattamente quel
 | Blade Runner RPG | `/blade_runner/…` | |
 | Avatar Legends | `/avatar/…` | |
 | Sistema non indicato | Neutro | se servono statistiche, chiedi il sistema |
+
+## 13. Mappe di watabou
+
+Mappe illustrate, controllabili con parametri e tag: la scelta migliore quando serve **la mappa di un luogo descritto nell'avventura**. Dettagli in `watabou.md`, procedura in SKILL.md §5.
+
+| Generatore | Produce | Proponilo quando |
+|---|---|---|
+| Village Generator | villaggi con fiumi, coste, palizzate, campi | "il villaggio di…", un borgo da esplorare |
+| Medieval Fantasy City Generator | città con mura, quartieri con nome, porto (direzione del mare impostabile), fiume | "la città di…", una capitale, un porto |
+| One Page Dungeon | dungeon d'atmosfera su una pagina, con storia e legenda delle stanze | cripta, tempio, tomba, covo per una sessione |
+| Cave/Glade Generator | grotte o radure nel bosco, con acqua e ingressi | tana, caverna, radura di un rituale |
+| Perilous Shores | mappa di una regione (esagoni opzionali) | regione, isola, costa, sandbox esagonale |
+| Dwellings | pianta di una casa a più piani | casa di un PNG, villa, torre |
+| Taverns | pianta di una taverna su più piani | la locanda dove si fermano i PG |
+| Urban Places / Neighbourhood | scorcio o quartiere di una città | piazza, mercato, quartiere malfamato |
+| Fantasy Manor, Sails, Tiny Pubs, Rune, Sigil, Compass Rose… | maniero, velieri, insegna di un pub, alfabeti runici, sigilli, rose dei venti | nave dei PG, alfabeto di un popolo, simbolo di un culto |
