@@ -1,0 +1,9 @@
+# Metadati facoltativi per ChatGPT e Codex (ignorati dagli altri assistenti).
+interface:
+  display_name: "Generatori GdR (donjon)"
+  short_description: "Nomi, PNG, missioni, loot e luoghi per GdR dai generatori di donjon.bin.sh"
+  default_prompt: "Usa donjon-gdr per generare 10 nomi di PNG elfi per la mia campagna D&D."
+policy:
+  # Deve restare true: la skill si attiva da sola solo per PROPORSI all'utente,
+  # e genera davvero solo dopo il suo consenso (vedi SKILL.md §1).
+  allow_implicit_invocation: true
